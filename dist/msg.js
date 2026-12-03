@@ -19,6 +19,22 @@ Msg.insert = (element_1, element_2, position = `beforeend`) => {
   element_1.insertAdjacentHTML(position, element_2)
 }
 
+Msg.id_exists = (id) => {
+  let str = id.toString()
+
+  for (let i of Msg.instances) {
+    if (i.options.id.toString() === str) {
+      return true
+    }
+  }
+
+  if (document.getElementById(`Msg-container-${str}`) !== null) {
+    return true
+  }
+
+  return false
+}
+
 Msg.factory = (options = {}) => {
   const instance = {}
 
@@ -28,7 +44,7 @@ Msg.factory = (options = {}) => {
   instance.stack_pos_right = undefined
   instance.stack_width = undefined
   instance.stack_height = undefined
-  instance.options = options
+  instance.options = {...options}
 
   instance.check_options = () => {
     if (instance.options.preset !== undefined) {
@@ -142,7 +158,13 @@ Msg.factory = (options = {}) => {
     }
 
     if (instance.options.id === undefined) {
-      instance.options.id = Msg.num_created + 1
+      let id = Msg.num_created + 1
+
+      while (Msg.id_exists(id)) {
+        id += 1
+      }
+
+      instance.options.id = id
     }
 
     if (instance.options.class === undefined) {
@@ -163,6 +185,10 @@ Msg.factory = (options = {}) => {
 
     if (instance.options.close_on_overlay_click === undefined) {
       instance.options.close_on_overlay_click = true
+    }
+
+    if (instance.options.close_on_titlebar_click === undefined) {
+      instance.options.close_on_titlebar_click = false
     }
 
     if (instance.options.enable_titlebar === undefined) {
@@ -346,10 +372,6 @@ Msg.factory = (options = {}) => {
     if (instance.options.sideStack_padding === undefined) {
       instance.options.sideStack_padding = 20
     }
-
-    if (instance.options.sideStack_padding === undefined) {
-      instance.options.sideStack_padding = 20
-    }
     else {
       instance.options.sideStack_padding = parseInt(instance.options.sideStack_padding)
     }
@@ -409,6 +431,10 @@ Msg.factory = (options = {}) => {
       instance.options.replace_linebreaks = false
     }
 
+    if (instance.options.close_on_show === undefined) {
+      instance.options.close_on_show = false
+    }
+
     if (instance.options.close_others_on_show === undefined) {
       instance.options.close_others_on_show = false
     }
@@ -466,6 +492,7 @@ Msg.factory = (options = {}) => {
     instance.collapse_vStack()
     instance.collapse_hStack()
     instance.window.style.zIndex = -1000
+    instance.reset_timers()
     instance.clear_autoclose_progressbar_interval()
     instance.check_remove_overflow_hidden()
 
@@ -490,6 +517,10 @@ Msg.factory = (options = {}) => {
     }
 
     instance.create()
+
+    if (!instance.created()) {
+      return
+    }
 
     if (instance.options.before_set(instance) === false) {
       return
@@ -566,18 +597,34 @@ Msg.factory = (options = {}) => {
     instance.topbar.style.display = `flex`
   }
 
-  instance.set_or_show = (html) => {
+  instance.set_or_show = (content) => {
     if (instance.is_highest()) {
-      instance.set(html)
+      if (Array.isArray(content)) {
+        if (content[1] !== undefined) {
+          instance.set(content[1])
+        }
+
+        if (content[0] !== undefined) {
+          instance.set_title(content[0])
+        }
+      }
+      else {
+        instance.set(content)
+      }
     }
     else {
-      instance.show(html)
+      instance.show(content)
     }
   }
 
   instance.show = (content) => {
     if (instance.options.close_on_show && instance.is_open()) {
       instance.close()
+
+      if (instance.is_open()) {
+        return
+      }
+
       instance.show(content)
       return
     }
@@ -585,7 +632,7 @@ Msg.factory = (options = {}) => {
     let title
     let html
 
-    if ((typeof content === `object`) && !(content instanceof Element)) {
+    if (Array.isArray(content)) {
       title = content[0]
       html = content[1]
     }
@@ -594,6 +641,10 @@ Msg.factory = (options = {}) => {
     }
 
     instance.create()
+
+    if (!instance.created()) {
+      return
+    }
 
     if (instance.options.before_show(instance) === false) {
       return
@@ -647,6 +698,10 @@ Msg.factory = (options = {}) => {
   instance.toggle = () => {
     instance.create()
 
+    if (!instance.created()) {
+      return
+    }
+
     if (instance.options.before_toggle(instance) === false) {
       return
     }
@@ -660,7 +715,7 @@ Msg.factory = (options = {}) => {
       return
     }
 
-    if (Msg.el(`#Msg-container-${instance.options.id}`) !== null) {
+    if (document.getElementById(`Msg-container-${instance.options.id}`) !== null) {
       throw `Msg Error: The html elements for this id have already been created. Use a different id.`
     }
 
@@ -1105,57 +1160,58 @@ Msg.factory = (options = {}) => {
     let progressbar_html = `<div class="Msg-progressbar ${progressbar_class}" style="${styles.progressbar}" id="Msg-progressbar-${instance.options.id}"></div>`
 
     Msg.insert(document.body, container_html)
-    instance.container = Msg.el(`#Msg-container-${instance.options.id}`)
+    instance.container = document.getElementById(`Msg-container-${instance.options.id}`)
 
     if (instance.options.enable_overlay) {
       Msg.insert(instance.container, overlay_html)
-      instance.overlay = Msg.el(`#Msg-overlay-${instance.options.id}`)
+      instance.overlay = document.getElementById(`Msg-overlay-${instance.options.id}`)
 
       if (instance.options.overlay_x !== `none`) {
         Msg.insert(instance.overlay, overlay_x_html)
-        instance.overlay_x = Msg.el(`#Msg-overlay-x-${instance.options.id}`)
+        instance.overlay_x = document.getElementById(`Msg-overlay-x-${instance.options.id}`)
       }
     }
 
     Msg.insert(instance.container, window_html)
-    instance.window = Msg.el(`#Msg-window-${instance.options.id}`)
+    instance.window = document.getElementById(`Msg-window-${instance.options.id}`)
 
     if (instance.options.enable_titlebar || instance.options.window_x.includes(`inner`)) {
       Msg.insert(instance.window, topbar_html)
-      instance.topbar = Msg.el(`#Msg-topbar-${instance.options.id}`)
+      instance.topbar = document.getElementById(`Msg-topbar-${instance.options.id}`)
 
       if (instance.options.enable_titlebar) {
         Msg.insert(instance.topbar, titlebar_html)
-        instance.titlebar = Msg.el(`#Msg-titlebar-${instance.options.id}`)
+        instance.titlebar = document.getElementById(`Msg-titlebar-${instance.options.id}`)
       }
 
       if (instance.options.window_x.includes(`inner`)) {
         Msg.insert(instance.topbar, window_inner_x_html)
-        instance.window_inner_x = Msg.el(`#Msg-window-inner-x-${instance.options.id}`)
+        instance.window_inner_x = document.getElementById(`Msg-window-inner-x-${instance.options.id}`)
       }
     }
 
     if (instance.options.window_x.includes(`floating`)) {
       Msg.insert(instance.window, window_floating_x_html, `afterbegin`)
-      instance.window_floating_x = Msg.el(`#Msg-window-floating-x-${instance.options.id}`)
+      instance.window_floating_x = document.getElementById(`Msg-window-floating-x-${instance.options.id}`)
     }
 
     Msg.insert(instance.window, content_container_html)
-    instance.content_container = Msg.el(`#Msg-content-container-${instance.options.id}`)
+    instance.content_container = document.getElementById(`Msg-content-container-${instance.options.id}`)
     Msg.insert(instance.content_container, content_html)
-    instance.content = Msg.el(`#Msg-content-${instance.options.id}`)
+    instance.content = document.getElementById(`Msg-content-${instance.options.id}`)
 
     if (instance.options.enable_progressbar) {
       Msg.insert(instance.window, progressbar_container_html)
-      instance.progressbar_container = Msg.el(`#Msg-progressbar-container-${instance.options.id}`)
+      instance.progressbar_container = document.getElementById(`Msg-progressbar-container-${instance.options.id}`)
       Msg.insert(instance.progressbar_container, progressbar_html)
-      instance.progressbar = Msg.el(`#Msg-progressbar-${instance.options.id}`)
+      instance.progressbar = document.getElementById(`Msg-progressbar-${instance.options.id}`)
     }
 
     if (instance.overlay !== undefined) {
       Msg.ev(instance.overlay, `click`, () => {
+        instance.options.on_overlay_click(instance)
+
         if (instance.options.close_on_overlay_click) {
-          instance.options.on_overlay_click(instance)
           instance.close()
         }
       })
@@ -1163,8 +1219,9 @@ Msg.factory = (options = {}) => {
 
     if (instance.titlebar !== undefined) {
       Msg.ev(instance.titlebar, `click`, () => {
+        instance.options.on_titlebar_click(instance)
+
         if (instance.options.close_on_titlebar_click) {
-          instance.options.on_titlebar_click(instance)
           instance.close()
         }
       })
@@ -1215,6 +1272,10 @@ Msg.factory = (options = {}) => {
       })
     }
 
+    if ((instance.options.id !== `__internal_instance__`) && !Msg.instances.includes(instance)) {
+      Msg.instances.push(instance)
+    }
+
     instance.options.after_create(instance)
   }
 
@@ -1229,8 +1290,20 @@ Msg.factory = (options = {}) => {
         return
       }
 
-      instance.check_remove_overflow_hidden()
-      instance.container.parentNode.removeChild(instance.container)
+      let was_open = instance.is_open()
+
+      instance.reset_timers()
+      instance.clear_autoclose_progressbar_interval()
+      instance.container.style.display = `none`
+
+      if (was_open) {
+        instance.collapse_vStack()
+        instance.collapse_hStack()
+      }
+
+      if (instance.container.parentNode) {
+        instance.container.parentNode.removeChild(instance.container)
+      }
 
       instance.container = undefined
       instance.overlay = undefined
@@ -1245,6 +1318,7 @@ Msg.factory = (options = {}) => {
       instance.progressbar_container = undefined
       instance.progressbar = undefined
 
+      instance.check_remove_overflow_hidden()
       instance.options.after_destroy(instance)
     }
   }
@@ -1332,8 +1406,8 @@ Msg.factory = (options = {}) => {
   }
 
   instance.show_all = () => {
-    for (let i = 0; i < Msg.instances.length; i++) {
-      Msg.instances[i].show()
+    for (let inst of [...Msg.instances]) {
+      inst.show()
     }
   }
 
@@ -1342,8 +1416,8 @@ Msg.factory = (options = {}) => {
       return false
     }
 
-    for (let i = 0; i < Msg.instances.length; i++) {
-      Msg.instances[i].close()
+    for (let inst of [...Msg.instances]) {
+      inst.close()
     }
   }
 
@@ -1368,20 +1442,20 @@ Msg.factory = (options = {}) => {
   }
 
   instance.create_all = () => {
-    for (let i = 0; i < Msg.instances.length; i++) {
-      Msg.instances[i].create()
+    for (let inst of [...Msg.instances]) {
+      inst.create()
     }
   }
 
   instance.recreate_all = () => {
-    for (let i = 0; i < Msg.instances.length; i++) {
-      Msg.instances[i].recreate()
+    for (let inst of [...Msg.instances]) {
+      inst.recreate()
     }
   }
 
   instance.destroy_all = () => {
-    for (let i = 0; i < Msg.instances.length; i++) {
-      Msg.instances[i].destroy()
+    for (let inst of [...Msg.instances]) {
+      inst.destroy()
     }
   }
 
@@ -1477,24 +1551,34 @@ Msg.factory = (options = {}) => {
 
   instance.check_add_overflow_hidden = () => {
     if (instance.options.lock) {
-      document
-        .querySelector(instance.options.locked_element)
-        .classList.add(`Msg-overflow-hidden`)
+      let el = document.querySelector(instance.options.locked_element)
+
+      if (el) {
+        el.classList.add(`Msg-overflow-hidden`)
+      }
     }
   }
 
   instance.check_remove_overflow_hidden = () => {
+    if (!instance.options.lock) {
+      return
+    }
+
+    let target = document.querySelector(instance.options.locked_element)
+
+    if (!target) {
+      return
+    }
+
     for (let i of Msg.instances) {
-      if (i.is_open()) {
-        if (i.options.lock) {
+      if (i.is_open() && i.options.lock) {
+        if (document.querySelector(i.options.locked_element) === target) {
           return
         }
       }
     }
 
-    document
-      .querySelector(instance.options.locked_element)
-      .classList.remove(`Msg-overflow-hidden`)
+    target.classList.remove(`Msg-overflow-hidden`)
   }
 
   instance.to_top = () => {
@@ -1573,6 +1657,10 @@ Msg.factory = (options = {}) => {
   instance.animate_autoclose_progressbar = () => {
     instance.clear_autoclose_progressbar_interval()
 
+    if (instance.progressbar === undefined) {
+      return
+    }
+
     if (instance.options.reverse_autoclose_progressbar) {
       let percentage = 0
       instance.progressbar.style.width = `0%`
@@ -1580,6 +1668,7 @@ Msg.factory = (options = {}) => {
       instance.progressbar_animation = setInterval(() => {
         if (!instance.created()) {
           clearInterval(instance.progressbar_animation)
+          return
         }
 
         percentage += 1
@@ -1598,6 +1687,7 @@ Msg.factory = (options = {}) => {
       instance.progressbar_animation = setInterval(() => {
         if (!instance.created()) {
           clearInterval(instance.progressbar_animation)
+          return
         }
 
         percentage -= 1
@@ -1643,7 +1733,13 @@ Msg.factory = (options = {}) => {
       return
     }
 
-    return Math.round((instance.progressbar.offsetWidth / instance.window.offsetWidth) * 100)
+    let container_width = instance.progressbar_container.offsetWidth
+
+    if (container_width > 0) {
+      return Math.round((instance.progressbar.offsetWidth / container_width) * 100)
+    }
+
+    return Math.round(parseFloat(instance.progressbar.style.width) || 0)
   }
 
   instance.reset_props = () => {
@@ -1687,13 +1783,65 @@ Msg.factory = (options = {}) => {
     return b.stack_pos_right - a.stack_pos_right
   }
 
+  instance.in_stack_axis = (ins, mode) => {
+    let ip = ins.options.position
+
+    if (mode === `vertical`) {
+      if (!ins.vStackable) {
+        return false
+      }
+
+      let sp
+
+      if (ip.includes(`left`)) {
+        sp = ins.stack_pos_left
+      }
+      else if (ip.includes(`right`)) {
+        sp = ins.stack_pos_right
+      }
+
+      if (sp !== undefined) {
+        if ((sp > ins.options.edge_padding_x + 2) || (sp < ins.options.edge_padding_x - 2)) {
+          return false
+        }
+      }
+
+      return true
+    }
+
+    if (mode === `horizontal`) {
+      if (!ins.hStackable) {
+        return false
+      }
+
+      let sp
+
+      if (ip.includes(`top`)) {
+        sp = ins.stack_pos_top
+      }
+      else if (ip.includes(`bottom`)) {
+        sp = ins.stack_pos_bottom
+      }
+
+      if (sp !== undefined) {
+        if ((sp > ins.options.edge_padding_y + 2) || (sp < ins.options.edge_padding_y - 2)) {
+          return false
+        }
+      }
+
+      return true
+    }
+
+    return false
+  }
+
   instance.highest_in_position = (mode) => {
     let highest = -2000
     let highest_ins
     let p = instance.options.position
 
     for (let i of Msg.instances) {
-      if (i.is_open()) {
+      if (i.is_open() && instance.in_stack_axis(i, mode)) {
         if (i.options.position === p) {
           let pos
 
@@ -1733,7 +1881,7 @@ Msg.factory = (options = {}) => {
     let p = instance.options.position
 
     for (let i of Msg.instances) {
-      if (i.is_open()) {
+      if (i.is_open() && instance.in_stack_axis(i, mode)) {
         if (i.options.position === p) {
           let pos
 
@@ -1772,7 +1920,7 @@ Msg.factory = (options = {}) => {
     let p = ins.options.position
 
     for (let i of Msg.instances) {
-      if (i.is_open()) {
+      if (i.is_open() && instance.in_stack_axis(i, mode)) {
         if (i.options.position === p) {
           if (mode === `vertical`) {
             if (p.includes(`top`)) {
@@ -1828,26 +1976,11 @@ Msg.factory = (options = {}) => {
     let p = ins.options.position
 
     for (let i of Msg.instances) {
-      if (i.is_open()) {
+      if (i.is_open() && instance.in_stack_axis(i, mode)) {
         let ip = i.options.position
 
         if (ip === p) {
           if (mode === `vertical`) {
-            let sp
-
-            if (ip.includes(`left`)) {
-              sp = i.stack_pos_left
-            }
-            else if (ip.includes(`right`)) {
-              sp = i.stack_pos_right
-            }
-
-            if (sp !== undefined) {
-              if ((sp > i.options.edge_padding_x + 2) || (sp < i.options.edge_padding_x - 2)) {
-                continue
-              }
-            }
-
             if (p.includes(`top`)) {
               if (i.stack_pos_top < ins.stack_pos_top) {
                 ins_below.push(i)
@@ -1914,7 +2047,7 @@ Msg.factory = (options = {}) => {
         if (p.includes(`top`)) {
           new_top =
             highest.stack_pos_top +
-            highest.stack_height +
+            highest.window.offsetHeight +
             instance.options.sideStack_padding
 
           instance.window.style.top = new_top + `px`
@@ -1922,7 +2055,7 @@ Msg.factory = (options = {}) => {
         else if (p.includes(`bottom`)) {
           new_bottom =
             highest.stack_pos_bottom +
-            highest.stack_height +
+            highest.window.offsetHeight +
             instance.options.sideStack_padding
 
           instance.window.style.bottom = new_bottom + `px`
@@ -1947,6 +2080,10 @@ Msg.factory = (options = {}) => {
   }
 
   instance.collapse_vStack = () => {
+    if (!instance.in_stack_axis(instance, `vertical`)) {
+      return
+    }
+
     let p = instance.options.position
     let ins_above = instance.above_in_position(instance, `vertical`)
 
@@ -1996,6 +2133,10 @@ Msg.factory = (options = {}) => {
   }
 
   instance.fix_vStack = () => {
+    if (!instance.in_stack_axis(instance, `vertical`)) {
+      return
+    }
+
     let p = instance.options.position
     let below = instance.lowest_in_position(`vertical`)
     let new_top, new_bottom
@@ -2004,11 +2145,20 @@ Msg.factory = (options = {}) => {
       let above = instance.above_in_position(below, `vertical`)
 
       for (let i of above) {
+        if (i.options.sideStack !== `vertical`) {
+          continue
+        }
+
         if (p.includes(`top`)) {
           new_top =
             below.stack_pos_top +
             below.window.offsetHeight +
             i.options.sideStack_padding
+
+          if (!i.options.sideStack_collapse && (new_top < i.stack_pos_top)) {
+            below = i
+            continue
+          }
 
           i.window.style.top = new_top + `px`
           i.stack_pos_top = new_top
@@ -2018,6 +2168,11 @@ Msg.factory = (options = {}) => {
             below.stack_pos_bottom +
             below.window.offsetHeight +
             i.options.sideStack_padding
+
+          if (!i.options.sideStack_collapse && (new_bottom < i.stack_pos_bottom)) {
+            below = i
+            continue
+          }
 
           i.window.style.bottom = new_bottom + `px`
           i.stack_pos_bottom = new_bottom
@@ -2046,7 +2201,7 @@ Msg.factory = (options = {}) => {
         if (p.includes(`left`)) {
           new_left =
             highest.stack_pos_left +
-            highest.stack_width +
+            highest.window.offsetWidth +
             instance.options.sideStack_padding
 
           instance.window.style.left = new_left + `px`
@@ -2054,7 +2209,7 @@ Msg.factory = (options = {}) => {
         else if (p.includes(`right`)) {
           new_right =
             highest.stack_pos_right +
-            highest.stack_width +
+            highest.window.offsetWidth +
             instance.options.sideStack_padding
 
           instance.window.style.right = new_right + `px`
@@ -2079,6 +2234,10 @@ Msg.factory = (options = {}) => {
   }
 
   instance.collapse_hStack = () => {
+    if (!instance.in_stack_axis(instance, `horizontal`)) {
+      return
+    }
+
     let p = instance.options.position
     let ins_above = instance.above_in_position(instance, `horizontal`)
 
@@ -2127,6 +2286,10 @@ Msg.factory = (options = {}) => {
   }
 
   instance.fix_hStack = () => {
+    if (!instance.in_stack_axis(instance, `horizontal`)) {
+      return
+    }
+
     let p = instance.options.position
 
     let below = instance.lowest_in_position(`horizontal`)
@@ -2137,11 +2300,20 @@ Msg.factory = (options = {}) => {
       let new_left, new_right
 
       for (let i of above) {
+        if (i.options.sideStack !== `horizontal`) {
+          continue
+        }
+
         if (p.includes(`left`)) {
           new_left =
             below.stack_pos_left +
             below.window.offsetWidth +
             i.options.sideStack_padding
+
+          if (!i.options.sideStack_collapse && (new_left < i.stack_pos_left)) {
+            below = i
+            continue
+          }
 
           i.window.style.left = new_left + `px`
           i.stack_pos_left = new_left
@@ -2151,6 +2323,11 @@ Msg.factory = (options = {}) => {
             below.stack_pos_right +
             below.window.offsetWidth +
             i.options.sideStack_padding
+
+          if (!i.options.sideStack_collapse && (new_right < i.stack_pos_right)) {
+            below = i
+            continue
+          }
 
           i.window.style.right = new_right + `px`
           i.stack_pos_right = new_right
@@ -2163,6 +2340,8 @@ Msg.factory = (options = {}) => {
 
   instance.fix_stacks = () => {
     if (instance.is_open()) {
+      instance.stack_width = instance.window.offsetWidth
+      instance.stack_height = instance.window.offsetHeight
       instance.fix_vStack()
       instance.fix_hStack()
     }
@@ -2181,7 +2360,13 @@ Msg.factory = (options = {}) => {
     let edge_x = instance.options.edge_padding_x
     let edge_y = instance.options.edge_padding_y
 
-    if (p === `top`) {
+    if (instance.options.disable_transformations) {
+      instance.stack_pos_top = undefined
+      instance.stack_pos_bottom = undefined
+      instance.stack_pos_left = undefined
+      instance.stack_pos_right = undefined
+    }
+    else if (p === `top`) {
       instance.stack_pos_top = edge_y
       instance.stack_pos_bottom = undefined
       instance.stack_pos_left = undefined
@@ -2243,21 +2428,28 @@ Msg.factory = (options = {}) => {
   instance.remove = () => {
     instance.destroy()
 
-    for (let i = 0; i < Msg.instances.length; i++) {
-      if (Msg.instances[i].options.id === instance.options.id) {
-        Msg.instances.splice(i, 1)
-        break
-      }
+    if (instance.created()) {
+      return
+    }
+
+    let index = Msg.instances.indexOf(instance)
+
+    if (index !== -1) {
+      Msg.instances.splice(index, 1)
     }
   }
 
   instance.is_textbox = (element) => {
+    if (!element || !element.tagName) {
+      return false
+    }
+
     let tag_name = element.tagName.toLowerCase()
     if (tag_name === `textarea`) { return true }
 
     if (tag_name !== `input`) { return false }
 
-    let type = element.getAttribute(`type`)
+    let type = element.type
 
     if (!type) {
       return false
@@ -2448,9 +2640,6 @@ Msg.factory = (options = {}) => {
     document.head.appendChild(style)
 
     Msg.ev(document, `keydown`, (e) => {
-      let highest = Msg.msg.highest_instance()
-      if (!highest) { return }
-
       if (e.key === `Escape`) {
         let highest = Msg.msg.highest_instance()
         if (!highest) { return }
